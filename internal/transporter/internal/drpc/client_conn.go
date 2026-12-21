@@ -25,6 +25,8 @@ type session struct {
 	cancel        context.CancelFunc
 	conn          *net.TCPConn
 	reader        *reader
+	drain         chan struct{}
+	writeDone     chan struct{}
 	dueBuffers    []buffer.Buffer // Message buffers pending write (owned by the write goroutine)
 	netBuffers    net.Buffers     // Byte slices pending write (owned by the write goroutine)
 	writeDeadline time.Time       // Write deadline (owned by the write goroutine)
@@ -139,7 +141,7 @@ func (c *ClientConn) doDial() error {
 
 // process processes a newly dialed connection.
 func (c *ClientConn) process(conn *net.TCPConn) error {
-	s := &session{}
+	s := &session{drain: make(chan struct{}), writeDone: make(chan struct{})}
 	s.ctx, s.cancel = context.WithCancel(context.Background())
 	s.conn = conn
 	s.conn.SetNoDelay(true)
@@ -312,6 +314,8 @@ func (c *ClientConn) read(s *session) {
 // first heartbeat timer includes random jitter to spread out the heartbeat spikes produced when a
 // cluster starts all at once.
 func (c *ClientConn) write(s *session) {
+	defer close(s.writeDone)
+
 	var lastWrite time.Time
 
 	timer := time.NewTimer(time.Duration(rand.Int64N(int64(heartbeatInterval))))
@@ -321,6 +325,21 @@ func (c *ClientConn) write(s *session) {
 		select {
 		case <-s.ctx.Done():
 			return
+		case <-s.drain:
+			// Flush frames already queued before destroy closes the socket.
+			for {
+				select {
+				case buf, ok := <-c.queue.Read():
+					if !ok {
+						return
+					}
+					if err := c.doBatchWrite(s, buf); err != nil {
+						return
+					}
+				default:
+					return
+				}
+			}
 		case <-timer.C:
 			// Send a heartbeat only when the connection is idle: a data frame itself proves liveness.
 			if time.Since(lastWrite) >= heartbeatInterval {
@@ -490,6 +509,8 @@ func (c *ClientConn) close() {
 // It closes the session and the message queue, releases the backlog of messages and fully
 // reclaims the connection's resources.
 func (c *ClientConn) destroy() {
+	c.closed.Store(true)
+
 	c.mu.Lock()
 	s := c.session.Load()
 	c.session.Store(nil)
@@ -501,6 +522,17 @@ func (c *ClientConn) destroy() {
 
 	if s != nil {
 		if s.conn != nil {
+			close(s.drain)
+			drainTimeout := c.cli.opts.WriteTimeout
+			if drainTimeout <= 0 {
+				drainTimeout = time.Second
+			}
+			timer := time.NewTimer(drainTimeout)
+			select {
+			case <-s.writeDone:
+				timer.Stop()
+			case <-timer.C:
+			}
 			_ = s.conn.Close()
 		}
 		s.cancel()
