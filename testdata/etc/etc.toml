@@ -15,30 +15,64 @@ shutdownMaxWaitTime = "0s"
         id = ""
         # 实例名称
         name = "gate"
-        # 无状态路由消息分发策略。支持策略：随机（random）、轮询（rr）、加权轮询（wrr）。默认为random
-        dispatch = "random"
         # 内建RPC服务器监听地址。不填写默认随机监听
         addr = ":0"
         # 是否将内建RPC通信地址暴露到公网。默认为false
         expose = false
-        # RPC连接数，默认5
-        connNum = 5
-        # RPC调用超时时间，支持单位：纳秒（ns）、微秒（us | µs）、毫秒（ms）、秒（s）、分（m）、小时（h）、天（d）。默认为3s
-        callTimeout = "3s"
-        # RPC拨号超时时间，支持单位：纳秒（ns）、微秒（us | µs）、毫秒（ms）、秒（s）、分（m）、小时（h）、天（d）。默认为3s
-        dialTimeout = "3s"
-        # RPC拨号重试次数，默认3
-        dialRetryTimes = 3
-        # RPC写入队列超时时间，支持单位：纳秒（ns）、微秒（us | µs）、毫秒（ms）、秒（s）、分（m）、小时（h）、天（d）。默认0s
-        writeTimeout = "0s"
-        # RPC写入队列大小，默认2048
-        writeQueueSize = 2048
-        # RPC连接故障恢复时间，支持单位：纳秒（ns）、微秒（us | µs）、毫秒（ms）、秒（s）、分（m）、小时（h）、天（d）。默认为5s
-        faultRecoveryTime = "5s"
+        # 无状态路由消息分发策略。支持策略：随机（random）、轮询（rr）、加权轮询（wrr）。默认为random
+        dispatch = "random"
         # 实例元数据
         [cluster.gate.metadata]
             # 键值对，且均为字符串类型。由于注册中心的元数据参数限制，建议将键值对的数量控制在20个以内，键的字符长度控制在127个字符内，值得字符长度控制在512个字符内。
             key = "value"
+        # 集群内RPC连接器配置
+        [cluster.gate.linker]
+            # RPC连接数，默认5
+            connNum = 5
+            # RPC调用超时时间，支持单位：纳秒（ns）、微秒（us | µs）、毫秒（ms）、秒（s）、分（m）、小时（h）、天（d）。默认为3s
+            callTimeout = "3s"
+            # RPC拨号超时时间，支持单位：纳秒（ns）、微秒（us | µs）、毫秒（ms）、秒（s）、分（m）、小时（h）、天（d）。默认为3s
+            dialTimeout = "3s"
+            # RPC拨号重试次数，默认3
+            dialRetryTimes = 3
+            # RPC连接故障恢复时间，支持单位：纳秒（ns）、微秒（us | µs）、毫秒（ms）、秒（s）、分（m）、小时（h）、天（d）。默认为5s
+            faultRecoveryTime = "5s"
+            # 命令队列大小，默认4096
+            commandQueueSize = 4096
+            # 命令写入超时时间，支持单位：纳秒（ns）、微秒（us | µs）、毫秒（ms）、秒（s）、分（m）、小时（h）、天（d）。默认0s（不超时）
+            commandWriteTimeout = "0s"
+        # 连接限流配置
+        [cluster.gate.limiter]
+            # 限流配额（限流周期内允许的消息数）。默认为0（不启用限流）
+            quota = 0
+            # 限流周期，支持单位：纳秒（ns）、微秒（us | µs）、毫秒（ms）、秒（s）、分（m）、小时（h）、天（d）。默认为1s
+            period = "1s"
+            # 突发容量，默认为0（使用限流配额的向上取整值）
+            burst = 0
+            # 连续被限流的消息数达到该值后关闭连接。默认为100（0表示不关闭）
+            closeThreshold = 100
+        # 连接防护与封禁配置
+        [cluster.gate.guard]
+            # 每个IP允许的最大并发连接数。默认为0（不限制）
+            maxConns = 0
+            # 防护表最大IP条目数。达到上限后新IP不再跟踪（fail-open）。默认65536
+            maxEntries = 65536
+            # 每个IP在准入周期内允许的连接数。默认为0（不限制）
+            quota = 0
+            # 准入周期，支持单位：纳秒（ns）、微秒（us | µs）、毫秒（ms）、秒（s）、分（m）、小时（h）、天（d）。默认为1s
+            period = "1s"
+            # 准入突发容量，默认为0（使用quota的向上取整值）
+            burst = 0
+            # 白名单IP或CIDR，多个用逗号分隔。白名单IP绕过准入限制和封禁。默认为空
+            whitelist = ""
+            # 触发封禁的窗口内违规次数。默认为0（不启用自动封禁）。消息限流违规需要同时启用limiter
+            strikeThreshold = 0
+            # 违规统计窗口，支持单位：纳秒（ns）、微秒（us | µs）、毫秒（ms）、秒（s）、分（m）、小时（h）、天（d）。默认为5m
+            strikeWindow = "5m"
+            # 首次封禁时长，支持单位：纳秒（ns）、微秒（us | µs）、毫秒（ms）、秒（s）、分（m）、小时（h）、天（d）。默认为1m
+            minBanDuration = "1m"
+            # 封禁时长上限，支持单位：纳秒（ns）、微秒（us | µs）、毫秒（ms）、秒（s）、分（m）、小时（h）、天（d）。默认为1h
+            maxBanDuration = "1h"
     # 集群节点配置
     [cluster.node]
         # 实例ID，集群中唯一。不填写默认自动生成唯一的实例ID
@@ -53,52 +87,64 @@ shutdownMaxWaitTime = "0s"
         addr = ":0"
         # 是否将内建RPC通信地址暴露到公网。默认为false
         expose = false
-        # RPC连接数，默认5
-        connNum = 5
-        # RPC调用超时时间，支持单位：纳秒（ns）、微秒（us | µs）、毫秒（ms）、秒（s）、分（m）、小时（h）、天（d）。默认为3s
-        callTimeout = "3s"
-        # RPC拨号超时时间，支持单位：纳秒（ns）、微秒（us | µs）、毫秒（ms）、秒（s）、分（m）、小时（h）、天（d）。默认为3s
-        dialTimeout = "3s"
-        # RPC拨号重试次数，默认3
-        dialRetryTimes = 3
-        # RPC写入队列超时时间，支持单位：纳秒（ns）、微秒（us | µs）、毫秒（ms）、秒（s）、分（m）、小时（h）、天（d）。默认0s
-        writeTimeout = "0s"
-        # RPC写入队列大小，默认2048
-        writeQueueSize = 2048
-        # RPC连接故障恢复时间，支持单位：纳秒（ns）、微秒（us | µs）、毫秒（ms）、秒（s）、分（m）、小时（h）、天（d）。默认为5s
-        faultRecoveryTime = "5s"
+        # 任务队列大小，默认4096
+        taskQueueSize = 4096
+        # 任务写入超时时间，支持单位：纳秒（ns）、微秒（us | µs）、毫秒（ms）、秒（s）、分（m）、小时（h）、天（d）。默认0s（不超时）
+        taskWriteTimeout = "0s"
+        # 消息队列大小，默认10240
+        messageQueueSize = 10240
+        # 消息写入超时时间，支持单位：纳秒（ns）、微秒（us | µs）、毫秒（ms）、秒（s）、分（m）、小时（h）、天（d）。默认0s（不超时）
+        messageWriteTimeout = "0s"
         # 实例元数据
         [cluster.node.metadata]
             # 键值对，且均为字符串类型。由于注册中心的元数据参数限制，建议将键值对的数量控制在20个以内，键的字符长度控制在127个字符内，值得字符长度控制在512个字符内。
             key = "value"
+        # 集群内RPC连接器配置
+        [cluster.node.linker]
+            # RPC连接数，默认5
+            connNum = 5
+            # RPC调用超时时间，支持单位：纳秒（ns）、微秒（us | µs）、毫秒（ms）、秒（s）、分（m）、小时（h）、天（d）。默认为3s
+            callTimeout = "3s"
+            # RPC拨号超时时间，支持单位：纳秒（ns）、微秒（us | µs）、毫秒（ms）、秒（s）、分（m）、小时（h）、天（d）。默认为3s
+            dialTimeout = "3s"
+            # RPC拨号重试次数，默认3
+            dialRetryTimes = 3
+            # RPC连接故障恢复时间，支持单位：纳秒（ns）、微秒（us | µs）、毫秒（ms）、秒（s）、分（m）、小时（h）、天（d）。默认为5s
+            faultRecoveryTime = "5s"
+            # 命令队列大小，默认4096
+            commandQueueSize = 4096
+            # 命令写入超时时间，支持单位：纳秒（ns）、微秒（us | µs）、毫秒（ms）、秒（s）、分（m）、小时（h）、天（d）。默认0s（不超时）
+            commandWriteTimeout = "0s"
     # 集群网格配置
     [cluster.mesh]
         # 实例ID，集群中唯一。不填写默认自动生成唯一的实例ID
         id = ""
         # 实例名称
         name = "mesh"
-        # 是否将内部通信地址暴露到公网。默认为false
-        expose = false
         # 编解码器。可选：json | proto。默认为proto
         codec = "proto"
-        # RPC连接数，默认5
-        connNum = 5
-        # RPC调用超时时间，支持单位：纳秒（ns）、微秒（us | µs）、毫秒（ms）、秒（s）、分（m）、小时（h）、天（d）。默认为3s
-        callTimeout = "3s"
-        # RPC拨号超时时间，支持单位：纳秒（ns）、微秒（us | µs）、毫秒（ms）、秒（s）、分（m）、小时（h）、天（d）。默认为3s
-        dialTimeout = "3s"
-        # RPC拨号重试次数，默认3
-        dialRetryTimes = 3
-        # RPC写入队列超时时间，支持单位：纳秒（ns）、微秒（us | µs）、毫秒（ms）、秒（s）、分（m）、小时（h）、天（d）。默认0s
-        writeTimeout = "0s"
-        # RPC写入队列大小，默认2048
-        writeQueueSize = 2048
-        # RPC连接故障恢复时间，支持单位：纳秒（ns）、微秒（us | µs）、毫秒（ms）、秒（s）、分（m）、小时（h）、天（d）。默认为5s
-        faultRecoveryTime = "5s"
+        # 实例权重，用于实例无状态路由消息的加权轮询策略，权重值必需大于0才生效。默认为1
+        weight = 1
         # 实例元数据
         [cluster.mesh.metadata]
             # 键值对，且均为字符串类型。由于注册中心的元数据参数限制，建议将键值对的数量控制在20个以内，键的字符长度控制在127个字符内，值得字符长度控制在512个字符内。
             key = "value"
+        # 集群内RPC连接器配置
+        [cluster.mesh.linker]
+            # RPC连接数，默认5
+            connNum = 5
+            # RPC调用超时时间，支持单位：纳秒（ns）、微秒（us | µs）、毫秒（ms）、秒（s）、分（m）、小时（h）、天（d）。默认为3s
+            callTimeout = "3s"
+            # RPC拨号超时时间，支持单位：纳秒（ns）、微秒（us | µs）、毫秒（ms）、秒（s）、分（m）、小时（h）、天（d）。默认为3s
+            dialTimeout = "3s"
+            # RPC拨号重试次数，默认3
+            dialRetryTimes = 3
+            # RPC连接故障恢复时间，支持单位：纳秒（ns）、微秒（us | µs）、毫秒（ms）、秒（s）、分（m）、小时（h）、天（d）。默认为5s
+            faultRecoveryTime = "5s"
+            # 命令队列大小，默认4096
+            commandQueueSize = 4096
+            # 命令写入超时时间，支持单位：纳秒（ns）、微秒（us | µs）、毫秒（ms）、秒（s）、分（m）、小时（h）、天（d）。默认0s（不超时）
+            commandWriteTimeout = "0s"
     # 集群客户端配置，常用于调试使用
     [cluster.client]
         # 实例ID，集群中唯一。不填写默认自动生成唯一的实例ID
@@ -151,8 +197,6 @@ shutdownMaxWaitTime = "0s"
     readBufferSize = 4096
     # 写入缓冲区大小，默认为4096
     writeBufferSize = 4096
-    # 代理头部
-    proxyHeader = ""
     # 是否禁用keepalive，默认为false
     disableKeepalive = false
     # 是否禁用默认日期，默认为false
@@ -167,22 +211,26 @@ shutdownMaxWaitTime = "0s"
     disablePreParseMultipartForm = false
     # 是否减少内存占用，默认为false
     reduceMemoryUsage = false
-    # 是否信任代理，默认为false
-    trustProxy = false
     # 是否启用IP验证，默认为false
     enableIPValidation = false
     # 是否启用在解析器上拆分请求体，默认为false
     enableSplittingOnParsers = false
     # 信任代理配置
-    [http.trustProxyConfig]
-        # 代理是受信任代理 IP 地址或 CIDR 范围的列表
-        proxies = []
-        # 支持信任所有链路本地 IP 范围（例如 169.254.0.0/16、fe80::/10）
-        linkLocal = false
-        # 支持信任所有环回 IP 范围（例如 127.0.0.0/8、::1/128）
-        loopback = false
-        # 允许信任所有私有 IP 范围（例如 10.0.0.0/8、172.16.0.0/12、192.168.0.0/16、fc00::/7）
-        private = false
+    [http.proxy]
+        # 代理头部
+        proxyHeader = "X-Forwarded-For"
+        # 信任代理配置
+        [http.proxy.trustProxy]
+            # 是否信任代理，默认为false
+            enable = true
+            # 代理是受信任代理 IP 地址或 CIDR 范围的列表
+            proxies = []
+            # 支持信任所有链路本地 IP 范围（例如 169.254.0.0/16、fe80::/10）
+            linkLocal = false
+            # 支持信任所有环回 IP 范围（例如 127.0.0.0/8、::1/128）
+            loopback = false
+            # 允许信任所有私有 IP 范围（例如 10.0.0.0/8、172.16.0.0/12、192.168.0.0/16、fc00::/7）
+            private = false
     # 跨域配置
     [http.cors]
         # 是否启用跨域
@@ -221,7 +269,7 @@ shutdownMaxWaitTime = "0s"
 # pprof模块
 [pprof]
     # pprof服务器监听地址
-    addr = ":0"
+    addr = "127.0.0.1:0"
 
 # 传输模块
 [transport]
@@ -243,6 +291,8 @@ shutdownMaxWaitTime = "0s"
             caFile = ""
             # 证书域名
             serverName = ""
+            # 分发策略。支持策略：随机（random）、轮询（rr）、加权轮询（wrr）、一致性哈希（ch）。默认为rr
+            dispatch = "rr"
     # RPCX相关配置
     [transport.rpcx]
         # RPCX服务器相关配置
@@ -263,6 +313,10 @@ shutdownMaxWaitTime = "0s"
             serverName = ""
             # 连接池大小，默认为10
             poolSize = 10
+            # 分发策略。支持策略：随机（random）、轮询（rr）、加权轮询（wrr）、一致性哈希（ch）。默认为rr
+            dispatch = "rr"
+            # 失败处理模式。可选：0 Failover（故障转移）| 1 Failfast（快速失败）| 2 Failtry（失败重试）| 3 Failbackup（备份调用），默认为2
+            failMode = 2
 
 # 框架默认打包器统一采用以下的打包格式，自定义打包器可自行定义打包规则
 # 心跳包
@@ -274,6 +328,19 @@ shutdownMaxWaitTime = "0s"
 # +---------------------------------------------------------------+-+-------------+---------------------------------------------------------------+
 # |                              size                             |h|   extcode   |                      heartbeat time (ns)                      |
 # +---------------------------------------------------------------+-+-------------+---------------------------------------------------------------+
+#
+# 握手包
+# ------------------------------------------------------------------------
+# | size(4 byte) = (1 byte + x byte) | header(1 byte) | handshake data(x byte) |
+# ------------------------------------------------------------------------
+#
+#  0 1 2 3 4 5 6 7 0 1 2 3 4 5 6 7 0 1 2 3 4 5 6 7 0 1 2 3 4 5 6 7 0 1 2 3 4 5 6 7 0 1 2 3 4 5 6 7 0 1 2 3 4 5 6 7 0 1 2 3 4 5 6 7 0 1 2 3 4 5 6 7
+# +---------------------------------------------------------------+-+-------------+---------------------------------------------------------------+
+# |                              size                             |h|   extcode   |                      handshake data ...                       |
+# +---------------------------------------------------------------+-+-------------+---------------------------------------------------------------+
+#
+# header 位布局：最高位为心跳标志（h），其余 7 位为扩展码（extcode）。
+# 握手包使用扩展码的最低位作为握手标志，不占用路由号；数据包的心跳位与握手位均为 0。
 
 # 数据包
 # -----------------------------------------------------------------------------------------------------------------------
@@ -311,8 +378,6 @@ shutdownMaxWaitTime = "0s"
     # 是否启用调用文件全路径
     callFullPath = true
     # 日志输出终端（数组和对象两种配置形式任选其一）
-    terminals = ["console", "file"]
-    # 日志输出终端（数组和对象两种配置形式任选其一）
     [log.terminals]
         # 控制台 -> 日志级别
         console = ["debug", "info", "warn", "error", "fatal", "panic"]
@@ -334,12 +399,16 @@ shutdownMaxWaitTime = "0s"
         format = "text"
         # 文件最大留存时间，d:天、h:时、m:分、s:秒
         maxAge = "7d"
-        # 文件最大尺寸限制，支持单位： B | K | KB | M | MB | G | GB | T | TB | P | PB | E | EB | Z | ZB，默认为100M
-        maxSize = "100M"
+        # 文件最大尺寸限制，支持单位： B | K | KB | M | MB | G | GB | T | TB | P | PB | E | EB | Z | ZB，默认为500M
+        maxSize = "500M"
+        # 缓冲区大小，支持单位： B | K | KB | M | MB | G | GB | T | TB | P | PB | E | EB | Z | ZB，默认为32K
+        bufferSize = "32K"
         # 文件翻转方式，可选：none | year | month | week | day | hour，默认为none
         rotate = "none"
         # 文件翻转时是否对文件进行压缩
         compress = false
+        # 缓冲区刷新间隔，<=0时每条日志立即刷盘，>0时批量写入并定期刷盘，支持单位：纳秒（ns）、微秒（us | µs）、毫秒（ms）、秒（s）、分（m）、小时（h）、天（d）。默认为1s
+        flushInterval = "1s"
     # 阿里云SLS日志同步器配置
     [log.aliyun]
         # 服务域名，公网使用公网域名，内网使用私网域名
@@ -383,14 +452,16 @@ shutdownMaxWaitTime = "0s"
         password = ""
         # 超时时间，支持单位：纳秒（ns）、微秒（us | µs）、毫秒（ms）、秒（s）、分（m）、小时（h）、天（d）。默认为3s
         timeout = "3s"
-        # 心跳重试次数，默认为3
-        retryTimes = 3
-        # 心跳重试间隔，支持单位：纳秒（ns）、微秒（us | µs）、毫秒（ms）、秒（s）、分（m）、小时（h）、天（d）。默认为10s
-        retryInterval = "10s"
+        # 租约存活时间，支持单位：纳秒（ns）、微秒（us | µs）、毫秒（ms）、秒（s）、分（m）、小时（h）、天（d）。默认为15s
+        leaseTTL = "15s"
     # consule注册中心
     [registry.consul]
         # 客户端连接地址，默认为127.0.0.1:8500
         addr = "127.0.0.1:8500"
+        # 超时时间，支持单位：纳秒（ns）、微秒（us | µs）、毫秒（ms）、秒（s）、分（m）、小时（h）、天（d）。默认为3s
+        timeout = "3s"
+        # 心跳重试次数，默认为3
+        retryTimes = 3
         # 是否启用健康检查，默认为true
         healthCheck = true
         # 健康检查时间间隔（秒），仅在启用健康检查后生效，默认为10
@@ -411,8 +482,10 @@ shutdownMaxWaitTime = "0s"
         clusterName = "DEFAULT"
         # 群组名称。默认为DEFAULT_GROUP
         groupName = "DEFAULT_GROUP"
-        # 请求Nacos服务端超时时间，支持单位：纳秒（ns）、微秒（us | µs）、毫秒（ms）、秒（s）、分（m）、小时（h）、天（d）。默认为3秒
-        timeout = "3s"
+        # 请求Nacos服务端超时时间，支持单位：纳秒（ns）、微秒（us | µs）、毫秒（ms）、秒（s）、分（m）、小时（h）、天（d）。默认为10秒
+        timeout = "10s"
+        # Nacos客户端心跳间隔，支持单位：纳秒（ns）、微秒（us | µs）、毫秒（ms）、秒（s）、分（m）、小时（h）、天（d）。默认为5秒
+        heartbeat = "5s"
         # ACM的命名空间Id。默认为空
         namespaceId = ""
         # 当使用ACM时，需要该配置，默认为空。详见：https://help.aliyun.com/document_detail/130146.html
@@ -458,6 +531,8 @@ shutdownMaxWaitTime = "0s"
         path = "/config"
         # 读写模式。可选：read-only | write-only | read-write，默认为read-only
         mode = "read-only"
+        # 上下文超时时间，支持单位：纳秒（ns）、微秒（us | µs）、毫秒（ms）、秒（s）、分（m）、小时（h）、天（d）。默认为3s
+        timeout = "3s"
     # consul配置中心
     [config.consul]
         # 客户端连接地址
@@ -490,13 +565,13 @@ shutdownMaxWaitTime = "0s"
         secretKey = ""
         # 是否开启kms，同时DataId必须以"cipher-"作为前缀才会启动加解密逻辑。kms可以参考文档：https://help.aliyun.com/product/28933.html
         openKMS = false
-        # 缓存service信息的目录。默认为./run/nacos/naming/cache
+        # 缓存service信息的目录。默认为./run/nacos/config/cache
         cacheDir = "./run/nacos/config/cache"
         # Nacos服务端的API鉴权Username。默认为空
         username = ""
         # Nacos服务端的API鉴权Password。默认为空
         password = ""
-        # 日志存储路径。默认为./run/nacos/naming/log
+        # 日志存储路径。默认为./run/nacos/config/log
         logDir = "./run/nacos/config/log"
         # 日志输出级别，可选：debug、info、warn、error。默认为info
         logLevel = "info"
@@ -507,7 +582,7 @@ shutdownMaxWaitTime = "0s"
     [network.ws]
         # ws网络服务器
         [network.ws.server]
-            # 服务器监听地址
+            # 服务器监听地址。默认为:3553，绑定双栈（IPv4与IPv6）；0.0.0.0:3553仅绑定IPv4；[::]:3553绑定双栈；[fd00::10]:3553仅绑定指定IPv6地址
             addr = ":3553"
             # 客户端连接路径
             path = "/"
@@ -519,6 +594,10 @@ shutdownMaxWaitTime = "0s"
             origins = ["*"]
             # 服务器最大连接数
             maxConnNum = 5000
+            # 读取缓冲区大小，默认为4096
+            readBufferSize = 4096
+            # 写入缓冲区大小，默认为4096
+            writeBufferSize = 4096
             # 写入超时时间，支持单位：纳秒（ns）、微秒（us | µs）、毫秒（ms）、秒（s）、分（m）、小时（h）、天（d）。默认无限制
             writeTimeout = "0s"
             # 写入队列大小，默认1024
@@ -529,23 +608,109 @@ shutdownMaxWaitTime = "0s"
             heartbeatMechanism = "resp"
             # 授权超时时间，（在客户端建立连接后，如果在授权超时时间内未进行绑定用户操作，则被认定为未授权连接，服务器会强制断开连接）支持单位：纳秒（ns）、微秒（us | µs）、毫秒（ms）、秒（s）、分（m）、小时（h）、天（d）。默认为0s，不进行授权检测
             authorizeTimeout = "0s"
+            # 关闭连接超时时间，（等待写队列排空的上限时间，超时后强制断开连接；0表示不限制）支持单位：纳秒（ns）、微秒（us | µs）、毫秒（ms）、秒（s）、分（m）、小时（h）、天（d）。默认为0s
+            closeTimeout = "0s"
+            # 是否开启压缩，默认为false
+            enableCompression = false
+            # 压缩等级，范围1~9，等级越高压缩率越高，CPU消耗越大，默认1
+            compressionLevel = 1
+            # 代理模式，默认为0。可选：0 不使用代理 | 1 传输代理（四层代理，服务器启用Proxy Protocol）| 2 应用代理（七层代理）
+            proxyMode = 0
+            # 代理配置，仅在代理模式不为0时生效
+            [network.ws.server.proxyOptions]
+                # 代理头部
+                proxyHeader = "X-Forwarded-For"
+                # 客户端端口头部，默认为X-Forwarded-Port
+                portHeader = "X-Forwarded-Port"
+                # 信任代理配置
+                [network.ws.server.proxyOptions.trustProxy]
+                    # 是否信任代理，默认为false
+                    enable = true
+                    # 代理是受信任代理 IP 地址或 CIDR 范围的列表
+                    proxies = []
+                    # 支持信任所有链路本地 IP 范围（例如 169.254.0.0/16、fe80::/10）
+                    linkLocal = false
+                    # 支持信任所有环回 IP 范围（例如 127.0.0.0/8、::1/128）
+                    loopback = false
+                    # 允许信任所有私有 IP 范围（例如 10.0.0.0/8、172.16.0.0/12、192.168.0.0/16、fc00::/7）
+                    private = false
         # ws网络客户端
         [network.ws.client]
             # 拨号地址
             url = "ws://127.0.0.1:3553"
+            # CA证书文件
+            caFile = ""
+            # 证书域名
+            serverName = ""
             # 拨号超时时间，支持单位：纳秒（ns）、微秒（us | µs）、毫秒（ms）、秒（s）、分（m）、小时（h）、天（d）。默认为3s
             dialTimeout = "3s"
+            # 读取缓冲区大小，默认为4096
+            readBufferSize = 4096
             # 写入超时时间，支持单位：纳秒（ns）、微秒（us | µs）、毫秒（ms）、秒（s）、分（m）、小时（h）、天（d）。默认无限制
             writeTimeout = "0s"
             # 写入队列大小，默认1024
             writeQueueSize = 1024
             # 心跳间隔时间；设置为0则不启用心跳检测，支持单位：纳秒（ns）、微秒（us | µs）、毫秒（ms）、秒（s）、分（m）、小时（h）、天（d）。默认为10s
             heartbeatInterval = "10s"
+            # 关闭连接超时时间，（等待写队列排空的上限时间，超时后强制断开连接；0表示不限制）支持单位：纳秒（ns）、微秒（us | µs）、毫秒（ms）、秒（s）、分（m）、小时（h）、天（d）。默认为0s
+            closeTimeout = "0s"
+            # 是否开启压缩，默认为false
+            enableCompression = false
+            # 压缩等级，范围1~9，等级越高压缩率越高，CPU消耗越大，默认1
+            compressionLevel = 1
     # tcp网络模块
     [network.tcp]
         # tcp网络服务器
         [network.tcp.server]
-            # 服务器监听地址
+            # 服务器监听地址。默认为:3553，绑定双栈（IPv4与IPv6）；0.0.0.0:3553仅绑定IPv4；[::]:3553绑定双栈；[fd00::10]:3553仅绑定指定IPv6地址
+            addr = ":3553"
+            # 私钥文件
+            keyFile = ""
+            # 证书文件
+            certFile = ""
+            # 服务器最大连接数
+            maxConnNum = 5000
+            # 读取缓冲区大小，默认为4096
+            readBufferSize = 4096
+            # 写入超时时间，支持单位：纳秒（ns）、微秒（us | µs）、毫秒（ms）、秒（s）、分（m）、小时（h）、天（d）。默认无限制
+            writeTimeout = "0s"
+            # 写入队列大小，默认1024
+            writeQueueSize = 1024
+            # 心跳间隔时间；设置为0则不启用心跳检测，支持单位：纳秒（ns）、微秒（us | µs）、毫秒（ms）、秒（s）、分（m）、小时（h）、天（d）。默认为10s
+            heartbeatInterval = "10s"
+            # 心跳机制，默认resp
+            heartbeatMechanism = "resp"
+            # 授权超时时间，（在客户端建立连接后，如果在授权超时时间内未进行绑定用户操作，则被认定为未授权连接，服务器会强制断开连接）支持单位：纳秒（ns）、微秒（us | µs）、毫秒（ms）、秒（s）、分（m）、小时（h）、天（d）。默认为0s，不进行授权检测
+            authorizeTimeout = "0s"
+            # 关闭连接超时时间，（等待写队列排空的上限时间，超时后强制断开连接；0表示不限制）支持单位：纳秒（ns）、微秒（us | µs）、毫秒（ms）、秒（s）、分（m）、小时（h）、天（d）。默认为0s
+            closeTimeout = "0s"
+            # 是否启用Proxy Protocol协议，默认为false
+            enableProxyProtocol = false
+        # tcp网络客户端
+        [network.tcp.client]
+            # 拨号地址
+            addr = "127.0.0.1:3553"
+            # CA证书文件
+            caFile = ""
+            # 证书域名
+            serverName = ""
+            # 拨号超时时间，支持单位：纳秒（ns）、微秒（us | µs）、毫秒（ms）、秒（s）、分（m）、小时（h）、天（d）。默认为3s
+            dialTimeout = "3s"
+            # 读取缓冲区大小，默认为4096
+            readBufferSize = 4096
+            # 写入超时时间，支持单位：纳秒（ns）、微秒（us | µs）、毫秒（ms）、秒（s）、分（m）、小时（h）、天（d）。默认无限制
+            writeTimeout = "0s"
+            # 写入队列大小，默认1024
+            writeQueueSize = 1024
+            # 心跳间隔时间；设置为0则不启用心跳检测，支持单位：纳秒（ns）、微秒（us | µs）、毫秒（ms）、秒（s）、分（m）、小时（h）、天（d）。默认为10s
+            heartbeatInterval = "10s"
+            # 关闭连接超时时间，（等待写队列排空的上限时间，超时后强制断开连接；0表示不限制）支持单位：纳秒（ns）、微秒（us | µs）、毫秒（ms）、秒（s）、分（m）、小时（h）、天（d）。默认为0s
+            closeTimeout = "0s"
+    # quic网络模块
+    [network.quic]
+        # quic网络服务器
+        [network.quic.server]
+            # 服务器监听地址。默认为:3553，绑定双栈（IPv4与IPv6）；0.0.0.0:3553仅绑定IPv4；[::]:3553绑定双栈；[fd00::10]:3553仅绑定指定IPv6地址
             addr = ":3553"
             # 私钥文件
             keyFile = ""
@@ -559,26 +724,32 @@ shutdownMaxWaitTime = "0s"
             writeQueueSize = 1024
             # 心跳间隔时间；设置为0则不启用心跳检测，支持单位：纳秒（ns）、微秒（us | µs）、毫秒（ms）、秒（s）、分（m）、小时（h）、天（d）。默认为10s
             heartbeatInterval = "10s"
-            # 心跳机制，默认resp
+            # 心跳机制，默认为resp响应式心跳。可选：resp 响应式心跳 | tick 定时主推心跳
             heartbeatMechanism = "resp"
             # 授权超时时间，（在客户端建立连接后，如果在授权超时时间内未进行绑定用户操作，则被认定为未授权连接，服务器会强制断开连接）支持单位：纳秒（ns）、微秒（us | µs）、毫秒（ms）、秒（s）、分（m）、小时（h）、天（d）。默认为0s，不进行授权检测
             authorizeTimeout = "0s"
-        # tcp网络客户端
-        [network.tcp.client]
+            # 握手超时时间，支持单位：纳秒（ns）、微秒（us | µs）、毫秒（ms）、秒（s）、分（m）、小时（h）、天（d）。默认为5s
+            handshakeTimeout = "5s"
+            # 关闭连接超时时间，（等待写队列排空及对端确认的驻留时间，0或负值将被忽略）支持单位：纳秒（ns）、微秒（us | µs）、毫秒（ms）、秒（s）、分（m）、小时（h）、天（d）。默认为5s
+            closeTimeout = "5s"
+        # quic网络客户端
+        [network.quic.client]
             # 拨号地址
             addr = "127.0.0.1:3553"
             # CA证书文件
             caFile = ""
             # 证书域名
             serverName = ""
-            # 拨号超时时间，支持单位：纳秒（ns）、微秒（us | µs）、毫秒（ms）、秒（s）、分（m）、小时（h）、天（d）。默认为3s
-            dialTimeout = "3s"
+            # 拨号超时时间，支持单位：纳秒（ns）、微秒（us | µs）、毫秒（ms）、秒（s）、分（m）、小时（h）、天（d）。默认为5s
+            dialTimeout = "5s"
             # 写入超时时间，支持单位：纳秒（ns）、微秒（us | µs）、毫秒（ms）、秒（s）、分（m）、小时（h）、天（d）。默认无限制
             writeTimeout = "0s"
             # 写入队列大小，默认1024
             writeQueueSize = 1024
             # 心跳间隔时间；设置为0则不启用心跳检测，支持单位：纳秒（ns）、微秒（us | µs）、毫秒（ms）、秒（s）、分（m）、小时（h）、天（d）。默认为10s
             heartbeatInterval = "10s"
+            # 关闭连接超时时间，（等待写队列排空及对端确认的驻留时间，0或负值将被忽略）支持单位：纳秒（ns）、微秒（us | µs）、毫秒（ms）、秒（s）、分（m）、小时（h）、天（d）。默认为5s
+            closeTimeout = "5s"
 
 # 用户定位器模块
 [locate]
@@ -623,7 +794,7 @@ shutdownMaxWaitTime = "0s"
         caFile = ""
         # 最大重试次数
         maxRetries = 3
-        # key前缀，默认为cache
+        # key前缀，默认为due:cache
         prefix = "due:cache"
         # 空值，默认为cache@nil
         nilValue = "cache@nil"
@@ -637,7 +808,7 @@ shutdownMaxWaitTime = "0s"
     [cache.memcache]
         # 客户端连接地址
         addrs = ["127.0.0.1:11211"]
-        # key前缀，默认为cache
+        # key前缀，默认为due:cache
         prefix = "due:cache"
         # 空值，默认为cache@nil
         nilValue = "cache@nil"
@@ -697,36 +868,24 @@ shutdownMaxWaitTime = "0s"
             # hash算法，不区分大小写。可选：SHA1 | SHA224 | SHA256 | SHA384 | SHA512
             hash = "SHA256"
             # 填充规则，不区分大小写。可选：NORMAL | OAEP
-            padding = "NORMAL"
+            padding = "OAEP"
             # 标签，加解密时必需一致
             label = ""
             # 加密数据块大小，单位字节。由于加密数据长度限制，需要对加密数据进行分块儿加密
             blockSize = 0
             # 公钥，可设置文件路径或公钥串
             publicKey = ""
-        [crypto.rsa.decryptor]
-            # hash算法，不区分大小写。可选：SHA1 | SHA224 | SHA256 | SHA384 | SHA512
-            hash = "SHA256"
-            # 填充规则，不区分大小写。可选：NORMAL | OAEP
-            padding = "NORMAL"
-            # 标签。加解密时必需一致
-            label = ""
-            # 私钥。可设置文件路径或私钥串
+            # 私钥，可设置文件路径或私钥串
             privateKey = ""
         [crypto.rsa.signer]
             # hash算法，不区分大小写。可选：SHA1 | SHA224 | SHA256 | SHA384 | SHA512
             hash = "SHA256"
             # 填充规则，不区分大小写。可选：PKCS | PSS
             padding = "PSS"
-            # 私钥。可设置文件路径或私钥串
-            privateKey = ""
-        [crypto.rsa.verifier]
-            # hash算法，不区分大小写。可选：SHA1 | SHA224 | SHA256 | SHA384 | SHA512
-            hash = "SHA256"
-            # 填充规则，不区分大小写。可选：PKCS | PSS
-            padding = "PSS"
             # 公钥，可设置文件路径或公钥串
             publicKey = ""
+            # 私钥，可设置文件路径或私钥串
+            privateKey = ""
     # ECC加密模块
     [crypto.ecc]
         [crypto.ecc.encryptor]
@@ -736,27 +895,17 @@ shutdownMaxWaitTime = "0s"
             s2 = ""
             # 公钥，可设置文件路径或公钥串
             publicKey = ""
-        [crypto.ecc.decryptor]
-            # 共享信息。加解密时必需一致
-            s1 = ""
-            # 共享信息。加解密时必需一致
-            s2 = ""
-            # 私钥。可设置文件路径或私钥串
+            # 私钥，可设置文件路径或私钥串
             privateKey = ""
         [crypto.ecc.signer]
             # hash算法，不区分大小写。可选：SHA1 | SHA224 | SHA256 | SHA384 | SHA512
             hash = "SHA256"
             # 签名分隔符。由于ECDSA签名算法会产生两段签名串，因此需要通过分隔符将其拼接为一个签名
             delimiter = " "
-            # 私钥。可设置文件路径或私钥串
-            privateKey = ""
-        [crypto.ecc.verifier]
-            # hash算法，不区分大小写。可选：SHA1 | SHA224 | SHA256 | SHA384 | SHA512
-            hash = "SHA256"
-            # 签名分隔符。由于ECDSA签名算法会产生两段签名串，因此需要通过分隔符将其拼接为一个签名
-            delimiter = " "
             # 公钥，可设置文件路径或公钥串
             publicKey = ""
+            # 私钥，可设置文件路径或私钥串
+            privateKey = ""
 
 # 事件总线模块
 [eventbus]
@@ -788,6 +937,8 @@ shutdownMaxWaitTime = "0s"
         maxRetries = 3
         # key前缀
         prefix = "due:eventbus"
+        # 消息留存时长，超时未消费的消息将被自动丢弃。默认为0，即不保留消息，未消费的消息会被立即丢弃
+        staleDuration = 0
     # kafka事件总线模块
     [eventbus.kafka]
         # 客户端连接地址
@@ -796,5 +947,11 @@ shutdownMaxWaitTime = "0s"
         version = ""
         # key前缀
         prefix = "due:eventbus"
-        # 是否自动创建topic，默认为false
-        autoCreateTopic = false
+        # 是否自动创建topic，默认为true
+        autoCreateTopic = true
+        # 自动创建topic时的分区数，默认为1
+        partitions = 1
+        # 自动创建topic时的副本因子（副本数），默认为1
+        replicationFactor = 1
+        # 消息过期丢弃时长，超过该时长的消息将被丢弃。默认为0，即保留过期消息
+        staleDuration = 0

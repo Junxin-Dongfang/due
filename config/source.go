@@ -1,31 +1,19 @@
 package config
 
-import "context"
+import "github.com/dobyte/due/v2/core/config"
 
+// The read-write modes of a [Source].
 const (
-	ReadOnly  Mode = "read-only"  // 只读
-	WriteOnly Mode = "write-only" // 只写
-	ReadWrite Mode = "read-write" // 读写
+	ReadOnly  = config.ReadOnly  // ReadOnly: the config source can only be read
+	WriteOnly = config.WriteOnly // WriteOnly: the config source can only be written
+	ReadWrite = config.ReadWrite // ReadWrite: the config source can be read and written
 )
 
-type Mode string
+// Mode is the read-write mode of a [Source].
+type Mode = config.Mode
 
-type Source interface {
-	// Name 配置源名称
-	Name() string
-	// Load 加载配置项
-	Load(ctx context.Context, file ...string) ([]*Configuration, error)
-	// Store 保存配置项
-	Store(ctx context.Context, file string, content []byte) error
-	// Watch 监听配置项
-	Watch(ctx context.Context) (Watcher, error)
-	// Close 关闭配置源
-	Close() error
-}
+// Source loads, stores and watches configurations.
+type Source = config.Source
 
-type Watcher interface {
-	// Next 返回配置列表
-	Next() ([]*Configuration, error)
-	// Stop 停止监听
-	Stop() error
-}
+// Watcher watches the config changes of a [Source].
+type Watcher = config.Watcher

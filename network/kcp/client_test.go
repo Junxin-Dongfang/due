@@ -9,10 +9,12 @@ import (
 	"time"
 
 	"github.com/dobyte/due/network/kcp/v2"
+	"github.com/dobyte/due/v2/core/buffer"
 	"github.com/dobyte/due/v2/log"
 	"github.com/dobyte/due/v2/network"
 	"github.com/dobyte/due/v2/packet"
 	"github.com/dobyte/due/v2/utils/xrand"
+	"github.com/dobyte/due/v2/utils/xtime"
 )
 
 func TestClient_Simple(t *testing.T) {
@@ -26,14 +28,16 @@ func TestClient_Simple(t *testing.T) {
 		log.Info("connection is closed")
 	})
 
-	client.OnReceive(func(conn network.Conn, data []byte) {
-		message, err := packet.UnpackMessage(data)
+	client.OnReceive(func(conn network.Conn, buf buffer.Buffer) {
+		defer buf.Release()
+
+		route, seq, data, err := packet.UnpackMessage(buf)
 		if err != nil {
 			log.Errorf("unpack message failed: %v", err)
 			return
 		}
 
-		log.Infof("receive msg from server, cid: %d, seq: %d, route: %d, msg: %s", conn.ID(), message.Seq, message.Route, string(message.Buffer))
+		log.Infof("receive msg from server, cid: %d, seq: %d, route: %d, msg: %s", conn.ID(), seq, route, string(data.Bytes()))
 	})
 
 	conn, err := client.Dial()
@@ -50,41 +54,41 @@ func TestClient_Simple(t *testing.T) {
 	defer ticker.Stop()
 
 	for {
-		select {
-		case <-ticker.C:
-			msg, err := packet.PackMessage(&packet.Message{
-				Seq:    1,
-				Route:  1,
-				Buffer: []byte("hello server~~"),
-			})
-			if err != nil {
-				log.Errorf("pack message failed: %v", err)
-				continue
-			}
+		t, ok := <-ticker.C
+		if !ok {
+			return
+		}
 
-			if err = conn.Push(msg); err != nil {
-				log.Errorf("push message failed: %v", err)
-				return
-			}
+		buffer := fmt.Appendf([]byte{}, "%s: hello server~~", t.Format(xtime.DateTime))
 
-			counter++
+		msg, err := packet.PackMessage(1, 1, buffer)
+		if err != nil {
+			log.Errorf("pack message failed: %v", err)
+			continue
+		}
 
-			if counter%5 == 0 {
-				conn.Close()
-			}
+		if err = conn.Push(msg); err != nil {
+			log.Errorf("push message failed: %v", err)
+			return
+		}
 
-			if counter >= 200 {
-				return
-			}
+		counter++
+
+		if counter%5 == 0 {
+			conn.Close()
+		}
+
+		if counter >= 200 {
+			return
 		}
 	}
 }
 
 func TestClient_Benchmark(t *testing.T) {
 	samples := []struct {
-		c    int // 并发数
-		n    int // 请求数
-		size int // 数据包大小
+		c    int // Concurrency
+		n    int // Number of requests
+		size int // Packet size
 	}{
 		{
 			c:    50,
@@ -135,7 +139,7 @@ func TestClient_Benchmark(t *testing.T) {
 	}
 }
 
-// 执行压力测试
+// doPressureTest runs a pressure test.
 func doPressureTest(c int, n int, size int) {
 	var (
 		wg        sync.WaitGroup
@@ -145,13 +149,15 @@ func doPressureTest(c int, n int, size int) {
 
 	client := kcp.NewClient(kcp.WithClientHeartbeatInterval(0))
 
-	client.OnReceive(func(conn network.Conn, data []byte) {
+	client.OnReceive(func(conn network.Conn, buf buffer.Buffer) {
+		defer buf.Release()
+
 		atomic.AddInt64(&totalRecv, 1)
 
 		wg.Done()
 	})
 
-	buffer := []byte(xrand.Letters(size))
+	data := []byte(xrand.Letters(size))
 
 	chMsg := make(chan struct{}, n)
 
@@ -167,29 +173,23 @@ func doPressureTest(c int, n int, size int) {
 			defer conn.Close(true)
 
 			for {
-				select {
-				case _, ok := <-chMsg:
-					if !ok {
-						return
-					}
-
-					msg, err := packet.PackMessage(&packet.Message{
-						Seq:    1,
-						Route:  1,
-						Buffer: buffer,
-					})
-					if err != nil {
-						log.Errorf("pack message failed: %v", err)
-						return
-					}
-
-					if err = conn.Push(msg); err != nil {
-						log.Errorf("push message failed: %v", err)
-						return
-					}
-
-					atomic.AddInt64(&totalSent, 1)
+				_, ok := <-chMsg
+				if !ok {
+					return
 				}
+
+				msg, err := packet.PackMessage(1, 1, data)
+				if err != nil {
+					log.Errorf("pack message failed: %v", err)
+					return
+				}
+
+				if err = conn.Push(msg); err != nil {
+					log.Errorf("push message failed: %v", err)
+					return
+				}
+
+				atomic.AddInt64(&totalSent, 1)
 			}
 		}(conn)
 	}
@@ -198,7 +198,7 @@ func doPressureTest(c int, n int, size int) {
 
 	startTime := time.Now().UnixNano()
 
-	for i := 0; i < n; i++ {
+	for range n {
 		chMsg <- struct{}{}
 	}
 
@@ -237,5 +237,72 @@ func convBytes(bytes int) string {
 		return fmt.Sprintf("%.2fGB", float64(bytes)/GB)
 	default:
 		return fmt.Sprintf("%.2fTB", float64(bytes)/TB)
+	}
+}
+
+// TestClientConnectHookBeforeReceive verifies that the client connect hook fires before any frame
+// is handled.
+func TestClientConnectHookBeforeReceive(t *testing.T) {
+	server := kcp.NewServer(kcp.WithServerListenAddr("127.0.0.1:0"))
+	server.OnConnect(func(conn network.Conn) {
+		buf, err := packet.PackMessage(1, 1, []byte("welcome"))
+		if err != nil {
+			t.Errorf("pack message failed: %v", err)
+			return
+		}
+		if err = conn.Push(buf); err != nil {
+			buf.Release()
+			t.Errorf("push message failed: %v", err)
+		}
+	})
+	// KCP creates the server-side session on the first packet, so the client sends a ping to make
+	// the server connect and push the welcome message.
+	server.OnReceive(func(conn network.Conn, buf buffer.Buffer) {
+		buf.Release()
+	})
+
+	if err := server.Start(); err != nil {
+		t.Fatalf("start server failed: %v", err)
+	}
+	defer func() { _ = server.Stop() }()
+
+	var order atomic.Int32
+	received := make(chan struct{}, 1)
+
+	client := kcp.NewClient()
+	client.OnConnect(func(conn network.Conn) {
+		// KCP creates the server-side session on the first packet, so the connect hook sends a ping
+		// to make the server connect and push the welcome message.
+		ping, err := packet.PackMessage(2, 1, []byte("ping"))
+		if err != nil {
+			t.Errorf("pack message failed: %v", err)
+		} else if err = conn.Push(ping); err != nil {
+			ping.Release()
+			t.Errorf("push message failed: %v", err)
+		}
+
+		time.Sleep(100 * time.Millisecond)
+		order.Store(1)
+	})
+	client.OnReceive(func(conn network.Conn, buf buffer.Buffer) {
+		buf.Release()
+
+		if order.Load() != 1 {
+			t.Error("receive ran before the connect hook returned")
+		}
+
+		received <- struct{}{}
+	})
+
+	conn, err := client.Dial(server.Addr())
+	if err != nil {
+		t.Fatalf("dial server failed: %v", err)
+	}
+	defer conn.Close(true)
+
+	select {
+	case <-received:
+	case <-time.After(5 * time.Second):
+		t.Fatal("welcome message was not received")
 	}
 }

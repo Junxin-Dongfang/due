@@ -41,7 +41,11 @@ func StoreTraceContext(conn network.Conn, tc []byte) {
 	if conn == nil || len(tc) != ContextLength {
 		return
 	}
-	conn.Attr().Set(connAttrTraceKey, clone(tc))
+	attr := conn.Attr()
+	if attr == nil {
+		return
+	}
+	attr.Set(connAttrTraceKey, clone(tc))
 }
 
 // ClearTraceContext removes a trace context carrier from a network connection.
@@ -49,7 +53,11 @@ func ClearTraceContext(conn network.Conn) {
 	if conn == nil {
 		return
 	}
-	conn.Attr().Del(connAttrTraceKey)
+	attr := conn.Attr()
+	if attr == nil {
+		return
+	}
+	attr.Del(connAttrTraceKey)
 }
 
 // TraceContextFromConn extracts a neutral trace context carrier from a network connection.
@@ -57,7 +65,11 @@ func TraceContextFromConn(conn network.Conn) []byte {
 	if conn == nil {
 		return nil
 	}
-	tc, _ := conn.Attr().Get(connAttrTraceKey)
+	attr := conn.Attr()
+	if attr == nil {
+		return nil
+	}
+	tc, _ := attr.Get(connAttrTraceKey)
 	raw, _ := tc.([]byte)
 	if len(raw) != ContextLength {
 		return nil
