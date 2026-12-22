@@ -1,15 +1,17 @@
-/**
- * @Author: fuxiao
- * @Email: 576101059@qq.com
- * @Date: 2022/9/15 5:37 下午
- * @Desc: TODO
- */
+//go:build integration
+// +build integration
 
+// Package nacos_test contains manual verification scripts that require a local Nacos service.
+//
+// Run the tests with: go test -tags integration ./...
 package nacos_test
 
 import (
 	"context"
 	"fmt"
+	"testing"
+	"time"
+
 	"github.com/dobyte/due/registry/nacos/v2"
 	"github.com/dobyte/due/v2/cluster"
 	"github.com/dobyte/due/v2/core/net"
@@ -17,8 +19,6 @@ import (
 	"github.com/dobyte/due/v2/registry"
 	"github.com/dobyte/due/v2/utils/xconv"
 	"golang.org/x/sync/errgroup"
-	"testing"
-	"time"
 )
 
 const (
@@ -27,12 +27,12 @@ const (
 )
 
 var reg = nacos.NewRegistry(
-//nacos.WithUrls("http://192.168.2.54:8850/nacos"),
-//nacos.WithNamespaceId("nacos-test"),
+// nacos.WithUrls("http://192.168.2.54:8850/nacos"),
+// nacos.WithNamespaceId("nacos-test"),
 )
 
 func TestRegistry_Register1(t *testing.T) {
-	host, err := net.ExternalIP()
+	host, err := net.PublicIP()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,7 +68,7 @@ func TestRegistry_Register1(t *testing.T) {
 }
 
 func TestRegistry_Register2(t *testing.T) {
-	host, err := net.ExternalIP()
+	host, err := net.PublicIP()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -148,7 +148,7 @@ func TestRegistry_Watch(t *testing.T) {
 }
 
 func TestMultipleNodeRegister(t *testing.T) {
-	for i := 0; i < 5; i++ {
+	for i := range 5 {
 		go func(i int) {
 			n := newNode(xconv.String(i))
 			n.start()
@@ -159,7 +159,7 @@ func TestMultipleNodeRegister(t *testing.T) {
 }
 
 const (
-	defaultTimeout = 3 * time.Second // 默认超时时间
+	defaultTimeout = 3 * time.Second // Default timeout
 )
 
 type node struct {
@@ -203,7 +203,7 @@ func (n *node) start() {
 
 }
 
-// 执行注册操作
+// register registers the cluster instances.
 func (n *node) register() error {
 	eg, ctx := errgroup.WithContext(n.ctx)
 

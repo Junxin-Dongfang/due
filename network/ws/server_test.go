@@ -1,112 +1,146 @@
-/**
- * @Author: fuxiao
- * @Email: 576101059@qq.com
- * @Date: 2022/5/29 10:59 上午
- * @Desc: TODO
- */
-
 package ws_test
 
 import (
-	"net/http"
+	"net"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/dobyte/due/network/ws/v2"
-	"github.com/dobyte/due/v2/log"
+	"github.com/dobyte/due/v2/core/buffer"
 	"github.com/dobyte/due/v2/network"
 	"github.com/dobyte/due/v2/packet"
-	"github.com/dobyte/due/v2/utils/xcall"
 )
 
-func TestServer(t *testing.T) {
-	server := ws.NewServer()
-	server.OnStart(func() {
-		t.Logf("server is started")
-	})
-	server.OnConnect(func(conn network.Conn) {
-		t.Logf("connection is opened, connection id: %d", conn.ID())
-	})
-	server.OnDisconnect(func(conn network.Conn) {
-		t.Logf("connection is closed, connection id: %d", conn.ID())
-	})
-	server.OnReceive(func(conn network.Conn, data []byte) {
-		message, err := packet.UnpackMessage(data)
-		if err != nil {
-			t.Error(err)
-			return
-		}
+// TestServerListensOnDualStackForDefaultAddr verifies that the default listen address accepts both
+// IPv4 and IPv6 clients.
+func TestServerListensOnDualStackForDefaultAddr(t *testing.T) {
+	probe, err := net.Listen("tcp6", "[::1]:0")
+	if err != nil {
+		t.Skip("IPv6 is not available")
+	}
+	_ = probe.Close()
 
-		t.Logf("receive msg from client, connection id: %d, seq: %d, route: %d, msg: %s", conn.ID(), message.Seq, message.Route, string(message.Buffer))
-
-		msg, err := packet.PackMessage(&packet.Message{
-			Seq:    1,
-			Route:  1,
-			Buffer: []byte("I'm fine~~"),
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		if err = conn.Push(msg); err != nil {
-			t.Error(err)
-		}
-	})
-	server.OnUpgrade(func(w http.ResponseWriter, r *http.Request) (allowed bool) {
-		return true
-	})
-
+	server := ws.NewServer(ws.WithServerAddr(":0"), ws.WithServerHeartbeatInterval(0))
 	if err := server.Start(); err != nil {
-		t.Fatal(err)
+		t.Fatalf("start server failed: %v", err)
+	}
+	defer func() { _ = server.Stop() }()
+
+	host, port, err := net.SplitHostPort(server.Addr())
+	if err != nil {
+		t.Fatalf("split listen addr failed: %v", err)
+	}
+	if host != "::" {
+		t.Fatalf("expected a dual-stack listen address, actual: %s", server.Addr())
 	}
 
-	xcall.Go(func() {
-		err := http.ListenAndServe(":8089", nil)
+	for _, ip := range []string{"127.0.0.1", "::1"} {
+		conn, err := net.DialTimeout("tcp", net.JoinHostPort(ip, port), time.Second)
 		if err != nil {
-			log.Errorf("pprof server start failed: %v", err)
+			t.Fatalf("dial %s failed: %v", ip, err)
 		}
-	})
-
-	select {}
+		_ = conn.Close()
+	}
 }
 
-func TestServer_Benchmark(t *testing.T) {
-	server := ws.NewServer()
-	server.OnStart(func() {
-		t.Logf("server is started")
+// TestServerListensOnIPv4ForIPv4Wildcard verifies that an explicit IPv4 wildcard address binds an
+// IPv4-only socket.
+func TestServerListensOnIPv4ForIPv4Wildcard(t *testing.T) {
+	server := ws.NewServer(ws.WithServerAddr("0.0.0.0:0"), ws.WithServerHeartbeatInterval(0))
+	if err := server.Start(); err != nil {
+		t.Fatalf("start server failed: %v", err)
+	}
+	defer func() { _ = server.Stop() }()
+
+	host, _, err := net.SplitHostPort(server.Addr())
+	if err != nil {
+		t.Fatalf("split listen addr failed: %v", err)
+	}
+	if ip := net.ParseIP(host); ip == nil || ip.To4() == nil {
+		t.Fatalf("expected an IPv4 listen address, actual: %s", server.Addr())
+	}
+}
+
+func TestServerStartFailureRollsBackState(t *testing.T) {
+	addr := reserveAddr(t)
+	server := ws.NewServer(ws.WithServerAddr(addr), ws.WithServerHeartbeatInterval(0))
+
+	if err := server.Start(); err != nil {
+		t.Fatalf("start server failed: %v", err)
+	}
+	if err := server.Stop(); err != nil {
+		t.Fatalf("stop server failed: %v", err)
+	}
+
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		t.Fatalf("occupy addr failed: %v", err)
+	}
+
+	if err = server.Start(); err == nil {
+		ln.Close()
+		defer server.Stop()
+		t.Fatal("expected start to fail while addr is occupied")
+	}
+	if err = ln.Close(); err != nil {
+		t.Fatalf("release occupied addr failed: %v", err)
+	}
+
+	if err = server.Start(); err != nil {
+		t.Fatalf("restart after failed start should succeed: %v", err)
+	}
+	if err = server.Stop(); err != nil {
+		t.Fatalf("stop restarted server failed: %v", err)
+	}
+}
+
+// TestServerConnectHookBeforeReceive verifies that the connect hook completes before any frame is
+// handled.
+func TestServerConnectHookBeforeReceive(t *testing.T) {
+	addr := reserveAddr(t)
+	server := ws.NewServer(ws.WithServerAddr(addr))
+
+	var order atomic.Int32
+	server.OnConnect(func(conn network.Conn) {
+		time.Sleep(100 * time.Millisecond)
+		order.Store(1)
 	})
-	server.OnReceive(func(conn network.Conn, data []byte) {
-		if _, err := packet.UnpackMessage(data); err != nil {
-			t.Error(err)
-			return
+
+	received := make(chan struct{}, 1)
+	server.OnReceive(func(conn network.Conn, buf buffer.Buffer) {
+		buf.Release()
+
+		if order.Load() != 1 {
+			t.Error("receive ran before the connect hook returned")
 		}
 
-		msg, err := packet.PackMessage(&packet.Message{
-			Seq:    1,
-			Route:  1,
-			Buffer: []byte("I'm fine~~"),
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		if err = conn.Push(msg); err != nil {
-			t.Error(err)
-		}
-	})
-	server.OnUpgrade(func(w http.ResponseWriter, r *http.Request) (allowed bool) {
-		return true
+		received <- struct{}{}
 	})
 
 	if err := server.Start(); err != nil {
-		t.Fatal(err)
+		t.Fatalf("start server failed: %v", err)
+	}
+	defer func() { _ = server.Stop() }()
+
+	client := ws.NewClient(ws.WithClientUrl("ws://" + addr))
+	conn, err := client.Dial()
+	if err != nil {
+		t.Fatalf("dial server failed: %v", err)
+	}
+	defer conn.Close(true)
+
+	buf, err := packet.PackMessage(1, 1, []byte("ping"))
+	if err != nil {
+		t.Fatalf("pack message failed: %v", err)
+	}
+	if err = conn.Push(buf); err != nil {
+		t.Fatalf("push message failed: %v", err)
 	}
 
-	xcall.Go(func() {
-		err := http.ListenAndServe(":8089", nil)
-		if err != nil {
-			log.Errorf("pprof server start failed: %v", err)
-		}
-	})
-
-	select {}
+	select {
+	case <-received:
+	case <-time.After(5 * time.Second):
+		t.Fatal("message was not received")
+	}
 }
