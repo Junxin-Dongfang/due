@@ -46,10 +46,40 @@ jobs:
         run: go build -v ./...
 
       - name: Test
-        run: go test -v -covermode=atomic -coverpkg=./... -coverprofile=coverage.out ./...
+        run: go test -race -v -covermode=atomic -coverpkg=./... -coverprofile=coverage.out ./...
 
       - name: Coverage Summary
         run: go tool cover -func coverage.out
+
+      - name: Build & Test Submodules
+        shell: bash
+        run: |
+          set -euo pipefail
+          for mod in network/ws component/http config/consul registry/consul; do
+            echo "::group::${mod}"
+            (
+              cd "${mod}"
+              go build -v ./...
+              go test -race -v ./...
+            )
+            echo "::endgroup::"
+          done
+
+      - name: Compile-check Redis Submodules
+        shell: bash
+        run: |
+          set -euo pipefail
+          # eventbus/redis and locate/redis tests require a live Redis instance and sleep 30-60s
+          # without a build tag; compile both package and test binaries with -race here.
+          for mod in eventbus/redis locate/redis; do
+            echo "::group::${mod}"
+            (
+              cd "${mod}"
+              go build -v ./...
+              go test -race -exec=true ./...
+            )
+            echo "::endgroup::"
+          done
 
       - name: Upload coverage reports to Codecov
         uses: codecov/codecov-action@v7
